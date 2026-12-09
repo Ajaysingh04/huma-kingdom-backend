@@ -1,0 +1,69 @@
+import STATUS_CODES from './statusCodes.js';
+
+export const CONSTANTS = {
+  // Status Codes
+  SUCCESS_STATUS_CODE: STATUS_CODES.SUCCESS,
+  CREATED_STATUS_CODE: STATUS_CODES.CREATED,
+  VALIDATION_STATUS_CODE: STATUS_CODES.BAD_REQUEST,
+  UNAUTHORIZED_STATUS_CODE: STATUS_CODES.UNAUTHORIZED,
+  FORBIDDEN_STATUS_CODE: STATUS_CODES.FORBIDDEN,
+  NOT_FOUND_STATUS_CODE: STATUS_CODES.NOT_FOUND,
+  CONFLICT_STATUS_CODE: STATUS_CODES.CONFLICT,
+  SOMETHING_WENT_WRONG_STATUS_CODE: STATUS_CODES.INTERNAL_SERVER_ERROR,
+
+  // Error Types
+  VALIDATION_TYPE_ERROR: 'VALIDATION_ERROR',
+  DUPLICATE_ACCOUNT_EXIST_ERROR: 'DUPLICATE_ACCOUNT_EXIST',
+  NOT_FOUND_TYPE_ERROR: 'NOT_FOUND_ERROR',
+  UNAUTHORIZED_TYPE_ERROR: 'UNAUTHORIZED_ERROR',
+  FORBIDDEN_TYPE_ERROR: 'FORBIDDEN_ERROR',
+  SOMETHING_WENT_WRONG_TYPE: 'SERVER_ERROR',
+  TOKEN_EXPIRED_TYPE: 'TOKEN_EXPIRED',
+  INVALID_TOKEN_TYPE: 'INVALID_TOKEN',
+
+  // Roles
+  ROLES: {
+    USER: 'user',
+    ADMIN: 'admin',
+    DELIVERY: 'delivery',
+    PARTNER: 'partner'
+  },
+
+  // Order Statuses
+  ORDER_STATUS: {
+    PLACED: 'placed',
+    CONFIRMED: 'confirmed',
+    PREPARING: 'preparing',
+    READY: 'ready',
+    OUT_FOR_DELIVERY: 'out-for-delivery',
+    DELIVERED: 'delivered',
+    CANCELLED: 'cancelled'
+  },
+
+  // Payment Statuses
+  PAYMENT_STATUS: {
+    PENDING: 'pending',
+    PAID: 'paid',
+    COMPLETED: 'completed',
+    FAILED: 'failed',
+    REFUND_REQUESTED: 'refund_requested',
+    REFUNDED: 'refunded'
+  },
+
+  // KYC Statuses
+  KYC_STATUS: {
+    PENDING: 'pending',
+    PENDING_REVIEW: 'pending_review',
+    APPROVED: 'approved',
+    REJECTED: 'rejected'
+  },
+
+  // Withdrawal Statuses
+  WITHDRAWAL_STATUS: {
+    PENDING: 'pending',
+    APPROVED: 'approved',
+    REJECTED: 'rejected'
+  }
+};
+
+export default CONSTANTS;

@@ -1,0 +1,405 @@
+import userServices from '../services/userServices.js';
+import languageUtility from '../utilities/languageUtility.js';
+import passwordUtility from '../utilities/passwordUtility.js';
+
+export const userController = {
+  // Get currently logged-in user profile
+  getProfile: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    let response = {};
+
+    try {
+      const userId = req.user._id || res.locals.userData?._id || res.locals.userData?.id;
+      const user = await userServices.findById(userId, { select: '-password -otp -searchHistory' });
+
+      if (!user) {
+        response.error = constants.NOT_FOUND_TYPE_ERROR;
+        response.errorMessage = 'User profile not found.';
+        res.statusCode = constants.NOT_FOUND_STATUS_CODE;
+        return res.json(response);
+      }
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json(user);
+    } catch (error) {
+      console.error('error on userController.getProfile:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Update user profile details (name, email, phone, addresses)
+  updateProfile: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    let { name, email, phone, alternatePhone, addresses, bankDetails, deliveryDetails } = req.body;
+    let response = {};
+
+    try {
+      const userId = req.user._id || res.locals.userData?._id;
+      const existingUser = await userServices.findById(userId);
+
+      if (!existingUser) {
+        response.error = constants.NOT_FOUND_TYPE_ERROR;
+        response.errorMessage = 'User not found.';
+        res.statusCode = constants.NOT_FOUND_STATUS_CODE;
+        return res.json(response);
+      }
+
+      // If updating email, check for duplicates
+      if (email && email !== existingUser.email) {
+        const checkEmail = await userServices.find({ where: { email, _id: { $ne: userId } } });
+        if (checkEmail) {
+          response.error = constants.DUPLICATE_ACCOUNT_EXIST_ERROR;
+          response.errorMessage = constants.DUPLICATE_EMAIL_EXIST;
+          res.statusCode = constants.VALIDATION_STATUS_CODE;
+          return res.json(response);
+        }
+      }
+
+      const updateEntity = {};
+      if (name !== undefined) updateEntity.name = name;
+      if (email !== undefined) updateEntity.email = email;
+      if (phone !== undefined) updateEntity.phone = phone;
+      if (alternatePhone !== undefined) updateEntity.alternatePhone = alternatePhone;
+      if (addresses !== undefined) updateEntity.addresses = addresses;
+      if (bankDetails !== undefined) updateEntity.bankDetails = bankDetails;
+      if (deliveryDetails !== undefined) updateEntity.deliveryDetails = deliveryDetails;
+
+      const updatedUser = await userServices.update({
+        where: { _id: userId },
+        updateEntity
+      });
+
+      // Remove sensitive fields
+      delete updatedUser.password;
+      delete updatedUser.otp;
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json(updatedUser);
+    } catch (error) {
+      console.error('error on userController.updateProfile:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Update user avatar
+  updateProfilePicture: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    let response = {};
+
+    try {
+      const userId = req.user._id || res.locals.userData?._id;
+      if (!req.fileUrl) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = constants.NO_IMAGE_UPLOADED;
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const updatedUser = await userServices.update({
+        where: { _id: userId },
+        updateEntity: { avatar: req.fileUrl }
+      });
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json({
+        _id: updatedUser._id,
+        name: updatedUser.name,
+        email: updatedUser.email,
+        role: updatedUser.role,
+        avatar: updatedUser.avatar
+      });
+    } catch (error) {
+      console.error('error on userController.updateProfilePicture:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Submit delivery partner KYC
+  submitKyc: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    let response = {};
+
+    try {
+      const userId = req.user._id || res.locals.userData?._id;
+      const user = await userServices.findById(userId);
+
+      if (!user) {
+        response.error = constants.NOT_FOUND_TYPE_ERROR;
+        response.errorMessage = 'User not found.';
+        res.statusCode = constants.NOT_FOUND_STATUS_CODE;
+        return res.json(response);
+      }
+
+      if (user.role !== 'delivery') {
+        response.error = constants.FORBIDDEN_TYPE_ERROR;
+        response.errorMessage = constants.ONLY_DELIVERY_KYC;
+        res.statusCode = constants.FORBIDDEN_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const fileUrls = req.fileUrls || {};
+      const kycData = {
+        status: 'approved', // Auto-approved for frictionless onboarding
+        pan: fileUrls.pan ? fileUrls.pan[0] : user.kyc?.pan,
+        aadhar: fileUrls.aadhar ? fileUrls.aadhar[0] : user.kyc?.aadhar,
+        license: fileUrls.license ? fileUrls.license[0] : user.kyc?.license,
+        selfieVideo: fileUrls.video ? fileUrls.video[0] : user.kyc?.selfieVideo
+      };
+
+      const updatedUser = await userServices.update({
+        where: { _id: userId },
+        updateEntity: { kyc: kycData }
+      });
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json({
+        message: constants.KYC_SUBMIT_SUCCESS,
+        user: {
+          _id: updatedUser._id,
+          name: updatedUser.name,
+          email: updatedUser.email,
+          role: updatedUser.role,
+          avatar: updatedUser.avatar,
+          kyc: updatedUser.kyc
+        }
+      });
+    } catch (error) {
+      console.error('error on userController.submitKyc:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Get all users (Admin only)
+  getAllUsers: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    let response = {};
+
+    try {
+      const users = await userServices.findAll({
+        select: '-password -otp -searchHistory',
+        sort: { createdAt: -1 }
+      });
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json(users);
+    } catch (error) {
+      console.error('error on userController.getAllUsers:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Update KYC Status (Admin only)
+  updateKycStatus: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    const { status } = req.body;
+    let response = {};
+
+    try {
+      if (!['pending', 'pending_review', 'approved', 'rejected'].includes(status)) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = constants.INVALID_KYC_STATUS;
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const updatedUser = await userServices.update({
+        where: { _id: req.params.id },
+        updateEntity: { 'kyc.status': status }
+      });
+
+      if (!updatedUser) {
+        response.error = constants.NOT_FOUND_TYPE_ERROR;
+        response.errorMessage = 'User not found.';
+        res.statusCode = constants.NOT_FOUND_STATUS_CODE;
+        return res.json(response);
+      }
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json(updatedUser);
+    } catch (error) {
+      console.error('error on userController.updateKycStatus:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Update user role (Admin only)
+  updateUserRole: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    const { role } = req.body;
+    let response = {};
+
+    try {
+      const updatedUser = await userServices.update({
+        where: { _id: req.params.id || req.params.userId },
+        updateEntity: { role }
+      });
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json(updatedUser);
+    } catch (error) {
+      console.error('error on userController.updateUserRole:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Toggle user active status (Admin only)
+  toggleUserStatus: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    const { isActive } = req.body;
+    let response = {};
+
+    try {
+      const updatedUser = await userServices.update({
+        where: { _id: req.params.id || req.params.userId },
+        updateEntity: { isActive: isActive !== undefined ? isActive : true }
+      });
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json(updatedUser);
+    } catch (error) {
+      console.error('error on userController.toggleUserStatus:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Update user password
+  updatePassword: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    let response = {};
+
+    try {
+      const { currentPassword, newPassword } = req.body;
+      const userId = req.user._id || res.locals.userData?._id;
+
+      if (!currentPassword || !newPassword) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Please provide both current and new password.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const user = await userServices.findById(userId);
+      if (!user) {
+        response.error = constants.NOT_FOUND_TYPE_ERROR;
+        response.errorMessage = 'User not found.';
+        res.statusCode = constants.NOT_FOUND_STATUS_CODE;
+        return res.json(response);
+      }
+
+      if (user.clerkId) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Please change your password through your authentication provider.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const isMatch = await passwordUtility.comparePassword(currentPassword, user.password);
+      if (!isMatch) {
+        response.error = constants.UNAUTHORIZED_TYPE_ERROR;
+        response.errorMessage = 'Incorrect current password.';
+        res.statusCode = constants.UNAUTHORIZED_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const hashedPassword = await passwordUtility.hashPassword(newPassword);
+      await userServices.update({
+        where: { _id: userId },
+        updateEntity: { password: hashedPassword }
+      });
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json({ message: 'Password updated successfully' });
+    } catch (error) {
+      console.error('error on userController.updatePassword:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Delete user account permanently from MongoDB Database
+  deleteProfile: async (req, res) => {
+    const myLang = res.locals?.language || 'en';
+    const constants = await languageUtility(myLang);
+    let response = {};
+
+    try {
+      const userId = req.user?._id || res.locals?.userData?._id || res.locals?.userData?.id;
+      if (!userId) {
+        response.error = constants.UNAUTHORIZED_TYPE_ERROR || 'UNAUTHORIZED';
+        response.errorMessage = 'Authentication required to delete account.';
+        res.statusCode = 401;
+        return res.json(response);
+      }
+
+      const deleted = await userServices.delete({ where: { _id: userId } });
+
+      if (!deleted) {
+        response.error = constants.NOT_FOUND_TYPE_ERROR;
+        response.errorMessage = 'User not found or already deleted.';
+        res.statusCode = constants.NOT_FOUND_STATUS_CODE;
+        return res.json(response);
+      }
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      response.success = true;
+      response.message = 'Account and user data permanently deleted from database.';
+      return res.json(response);
+    } catch (error) {
+      console.error('error on userController.deleteProfile:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  }
+};
+
+export const {
+  getProfile,
+  updateProfile,
+  updateProfilePicture,
+  submitKyc,
+  getAllUsers,
+  updateKycStatus,
+  updateUserRole,
+  toggleUserStatus,
+  updatePassword,
+  deleteProfile
+} = userController;
+
+export default userController;
