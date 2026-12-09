@@ -43,11 +43,34 @@ const userSchema = new mongoose.Schema({
     expiresAt: { type: Date }
   },
   kyc: {
-    status: { type: String, enum: ['pending', 'pending_review', 'approved', 'rejected'], default: 'pending' },
+    status: { type: String, enum: ['unsubmitted', 'pending', 'pending_review', 'approved', 'rejected'], default: 'pending' },
     pan: { type: String },
     aadhar: { type: String },
     license: { type: String },
-    selfieVideo: { type: String }
+    selfieVideo: { type: String },
+    submittedAt: { type: Date },
+    docs: {
+      aadhaar: {
+        url: { type: String, default: '' },
+        status: { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
+        reason: { type: String, default: '' }
+      },
+      licence: {
+        url: { type: String, default: '' },
+        status: { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
+        reason: { type: String, default: '' }
+      },
+      passbook: {
+        url: { type: String, default: '' },
+        status: { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
+        reason: { type: String, default: '' }
+      },
+      selfie: {
+        url: { type: String, default: '' },
+        status: { type: String, enum: ['pending', 'verified', 'rejected'], default: 'pending' },
+        reason: { type: String, default: '' }
+      }
+    }
   },
   bankDetails: {
     bankName: { type: String },

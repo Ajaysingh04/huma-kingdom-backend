@@ -143,7 +143,7 @@ export const userController = {
         return res.json(response);
       }
 
-      if (user.role !== 'delivery') {
+      if (!['delivery', 'partner', 'user'].includes(user.role)) {
         response.error = constants.FORBIDDEN_TYPE_ERROR;
         response.errorMessage = constants.ONLY_DELIVERY_KYC;
         res.statusCode = constants.FORBIDDEN_STATUS_CODE;
@@ -151,12 +151,31 @@ export const userController = {
       }
 
       const fileUrls = req.fileUrls || {};
+      const bodyDocs = req.body?.docs || {};
+      const prevDocs = user.kyc?.docs || {};
+      const mergeDoc = (key, fallbackUrl) => {
+        const nextUrl = fallbackUrl || bodyDocs[key]?.url || prevDocs[key]?.url || '';
+        const isReupload = Boolean(fallbackUrl || (bodyDocs[key]?.url && bodyDocs[key]?.url !== prevDocs[key]?.url));
+        return {
+          url: nextUrl,
+          status: isReupload ? 'pending' : (prevDocs[key]?.status || 'pending'),
+          reason: isReupload ? '' : (prevDocs[key]?.reason || '')
+        };
+      };
+
       const kycData = {
-        status: 'approved', // Auto-approved for frictionless onboarding
-        pan: fileUrls.pan ? fileUrls.pan[0] : user.kyc?.pan,
-        aadhar: fileUrls.aadhar ? fileUrls.aadhar[0] : user.kyc?.aadhar,
-        license: fileUrls.license ? fileUrls.license[0] : user.kyc?.license,
-        selfieVideo: fileUrls.video ? fileUrls.video[0] : user.kyc?.selfieVideo
+        status: 'pending',
+        submittedAt: new Date(),
+        pan: fileUrls.pan?.[0] || bodyDocs.passbook?.url || user.kyc?.pan,
+        aadhar: fileUrls.aadhar?.[0] || bodyDocs.aadhaar?.url || user.kyc?.aadhar,
+        license: fileUrls.license?.[0] || bodyDocs.licence?.url || user.kyc?.license,
+        selfieVideo: fileUrls.video?.[0] || bodyDocs.selfie?.url || user.kyc?.selfieVideo,
+        docs: {
+          aadhaar: mergeDoc('aadhaar', fileUrls.aadhar?.[0]),
+          licence: mergeDoc('licence', fileUrls.license?.[0]),
+          passbook: mergeDoc('passbook', fileUrls.pan?.[0]),
+          selfie: mergeDoc('selfie', fileUrls.video?.[0])
+        }
       };
 
       const updatedUser = await userServices.update({
@@ -223,9 +242,18 @@ export const userController = {
         return res.json(response);
       }
 
+      const targetId = req.params.id || req.params.userId;
+      const updatePayload = { 'kyc.status': status };
+      if (status === 'approved') {
+        updatePayload['kyc.docs.aadhaar.status'] = 'verified';
+        updatePayload['kyc.docs.licence.status'] = 'verified';
+        updatePayload['kyc.docs.passbook.status'] = 'verified';
+        updatePayload['kyc.docs.selfie.status'] = 'verified';
+      }
+
       const updatedUser = await userServices.update({
-        where: { _id: req.params.id },
-        updateEntity: { 'kyc.status': status }
+        where: { _id: targetId },
+        updateEntity: updatePayload
       });
 
       if (!updatedUser) {
@@ -243,6 +271,39 @@ export const userController = {
       response.errorMessage = constants.SOMETHING_WENT_WRONG;
       res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
       return res.json(response);
+    }
+  },
+
+  // Verify or Reject an individual KYC document (1-by-1 Admin check)
+  verifyKycDocument: async (req, res) => {
+    try {
+      const targetId = req.params.id || req.params.userId;
+      const { docKey, status, reason = '' } = req.body;
+      if (!['aadhaar', 'licence', 'passbook', 'selfie'].includes(docKey)) {
+        return res.status(400).json({ errorMessage: 'Invalid document key' });
+      }
+      if (!['pending', 'verified', 'rejected'].includes(status)) {
+        return res.status(400).json({ errorMessage: 'Invalid document status' });
+      }
+
+      const updateFields = {};
+      updateFields[`kyc.docs.${docKey}.status`] = status;
+      updateFields[`kyc.docs.${docKey}.reason`] = reason;
+      if (status === 'rejected') {
+        updateFields['kyc.status'] = 'rejected';
+      }
+
+      const updatedUser = await userServices.update({
+        where: { _id: targetId },
+        updateEntity: updateFields
+      });
+      if (!updatedUser) {
+        return res.status(404).json({ errorMessage: 'User not found.' });
+      }
+      return res.status(200).json({ success: true, user: updatedUser });
+    } catch (error) {
+      console.error('error on userController.verifyKycDocument:', error);
+      return res.status(500).json({ errorMessage: 'Something went wrong' });
     }
   },
 
@@ -395,6 +456,7 @@ export const {
   updateProfilePicture,
   submitKyc,
   getAllUsers,
+  verifyKycDocument,
   updateKycStatus,
   updateUserRole,
   toggleUserStatus,

@@ -17,6 +17,7 @@ router.use([languageMiddleware, tokenMiddleware, roleMiddleware('admin')]);
 router.put('/users/:userId/role', userController.updateUserRole);
 router.put('/users/:userId/toggle-active', userController.toggleUserStatus);
 router.put('/users/:userId/kyc', userController.updateKycStatus);
+router.put('/users/:userId/kyc-doc', userController.verifyKycDocument);
 router.get('/users', userController.getAllUsers);
 
 // Coupon management aliases
