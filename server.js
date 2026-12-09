@@ -62,8 +62,9 @@ global.io = io;
 socketHandler(io);
 
 // Core Middlewares
+const cleanClientUrl = (process.env.CLIENT_URL || '').replace(/\/+$/, '');
 const allowedOrigins = [
-  process.env.CLIENT_URL,
+  cleanClientUrl,
   'http://localhost:5173',
   'http://localhost:3000',
   'https://localhost',
@@ -75,7 +76,10 @@ app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (mobile native apps, curl, server-to-server)
     if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) return callback(null, true);
+    const cleanOrigin = origin.replace(/\/+$/, '');
+    if (allowedOrigins.includes(cleanOrigin) || cleanOrigin.endsWith('.vercel.app')) {
+      return callback(null, true);
+    }
     return callback(new Error('Not allowed by CORS'));
   },
   credentials: true
