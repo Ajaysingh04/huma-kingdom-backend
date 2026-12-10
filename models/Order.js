@@ -31,10 +31,15 @@ const orderSchema = new mongoose.Schema({
   },
   status: {
     type: String,
-    enum: ['placed', 'confirmed', 'preparing', 'ready', 'out-for-delivery', 'delivered', 'cancelled'],
+    enum: ['placed', 'accepted', 'confirmed', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up', 'out-for-delivery', 'out_for_delivery', 'delivered', 'cancelled'],
     default: 'placed',
     index: true
   },
+  handoverOtp: {
+    type: String,
+    default: () => String(Math.floor(1000 + Math.random() * 9000))
+  },
+  paymentCollectedMethod: { type: String },
   deliveryPartner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // role must be 'delivery'
   deliveryCoordinates: {
     lat: { type: Number },
