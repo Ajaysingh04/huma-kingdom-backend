@@ -527,13 +527,14 @@ export const orderController = {
         where: {
           $or: [
             { deliveryPartner: userId },
-            { status: { $in: ['packed', 'preparing', 'ready', 'ready_for_pickup', 'picked_up'] }, deliveryPartner: { $exists: false } },
-            { status: { $in: ['packed', 'ready', 'ready_for_pickup'] }, deliveryPartner: null }
+            { status: { $in: ['accepted', 'confirmed', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up'] }, deliveryPartner: { $exists: false } },
+            { status: { $in: ['accepted', 'confirmed', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up'] }, deliveryPartner: null }
           ]
         },
         populate: [
-          { path: 'restaurant', select: 'name address phone bannerImage coordinates deliveryAddress' },
-          { path: 'user', select: 'name phone' }
+          { path: 'restaurant', select: 'name address phone bannerImage coordinates location deliveryAddress' },
+          { path: 'user', select: 'name phone' },
+          { path: 'items.food', select: 'name image' }
         ],
         sort: { createdAt: -1 }
       });
@@ -580,6 +581,14 @@ export const orderController = {
           updateEntity.deliveryPartner = currentUserId;
         }
       } else if (userRole === 'admin' || userRole === 'partner') {
+        if (normalizedStatus === 'picked_up' && req.body.handoverOtp && order.handoverOtp) {
+          if (String(req.body.handoverOtp).trim() !== String(order.handoverOtp).trim()) {
+            response.error = constants.VALIDATION_TYPE_ERROR;
+            response.errorMessage = 'Invalid Handover OTP. Please ask the Delivery Rider for the correct 4-digit OTP.';
+            res.statusCode = constants.VALIDATION_STATUS_CODE;
+            return res.json(response);
+          }
+        }
         if (normalizedStatus) {
           updateEntity.status = normalizedStatus;
           if (normalizedStatus === 'delivered') updateEntity.deliveredAt = new Date();
