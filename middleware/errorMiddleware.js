@@ -7,12 +7,17 @@ export const notFound = (req, res, next) => {
 };
 
 export const errorHandler = (err, req, res, next) => {
-  const statusCode = res.statusCode === 200 ? CONSTANTS.SOMETHING_WENT_WRONG_STATUS_CODE : res.statusCode;
+  if (res.headersSent) {
+    return next(err);
+  }
+  const statusCode =
+    err.status || err.statusCode || (res.statusCode && res.statusCode !== 200 ? res.statusCode : CONSTANTS.SOMETHING_WENT_WRONG_STATUS_CODE);
   res.status(statusCode).json({
     error: CONSTANTS.SOMETHING_WENT_WRONG_TYPE,
-    message: err.message,
-    errorMessage: err.message,
-    stack: process.env.NODE_ENV === 'production' ? null : err.stack
+    message: err.message || 'Something went wrong',
+    errorMessage: err.message || 'Something went wrong',
+    code: err.code || 'SERVER_ERROR',
+    stack: process.env.NODE_ENV === 'production' ? undefined : err.stack
   });
 };
 

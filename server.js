@@ -4,7 +4,7 @@ import dns from 'dns';
 try {
   dns.setServers(['8.8.8.8', '1.1.1.1']);
 } catch (e) {
-  // ignore
+  // dns.setServers may be unavailable in some runtimes; safe to ignore.
 }
 
 import http from 'http';
@@ -49,9 +49,19 @@ const app = express();
 const server = http.createServer(app);
 
 // Setup Socket.io for Realtime Tracking & Group Carts
+const normalizeOrigin = (value) => {
+  if (!value) return '';
+  const trimmed = value.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+};
+
+const clientUrl = normalizeOrigin(process.env.CLIENT_URL) || 'http://localhost:5173';
+
 const io = new Server(server, {
   cors: {
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    origin: [clientUrl, 'http://localhost:5173', 'http://localhost:3000'].filter(Boolean),
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     credentials: true
   }
@@ -62,9 +72,8 @@ global.io = io;
 socketHandler(io);
 
 // Core Middlewares
-const cleanClientUrl = (process.env.CLIENT_URL || '').replace(/\/+$/, '');
 const allowedOrigins = [
-  cleanClientUrl,
+  clientUrl,
   'http://localhost:5173',
   'http://localhost:3000',
   'https://localhost',
@@ -80,7 +89,8 @@ app.use(cors({
     if (allowedOrigins.includes(cleanOrigin) || cleanOrigin.endsWith('.vercel.app')) {
       return callback(null, true);
     }
-    return callback(new Error('Not allowed by CORS'));
+    // Deny by CORS (do not throw a 500 error)
+    return callback(null, false);
   },
   credentials: true
 }));
@@ -93,16 +103,17 @@ app.use(passport.initialize());
 app.use(async (req, res, next) => {
   try {
     await connectDB();
+    next();
   } catch (err) {
     console.error('Serverless DB connection check failed:', err);
+    return res.status(500).json({ message: 'Database connection failed. Please try again shortly.' });
   }
-  next();
 });
 
-// Global language parser middleware
+// Global language parser middleware (routes also set it; kept here as a safe default)
 app.use(languageMiddleware);
 
-// Serve static uploads
+// Serve static uploads (local dev / non-serverless). In serverless, uploads are stored in os.tmpdir().
 app.use('/uploads', express.static(path.resolve('./uploads')));
 
 // Active API Routes
@@ -115,7 +126,7 @@ app.use('/api/advanced', advancedRoutes);
 app.use('/api/reviews', reviewRoutes);
 app.use('/api/settings', settingsRoutes);
 app.use('/api/users', userRoutes);
-app.use('/api/user', userRoutes); // Alias for singular /api/user/* calls
+app.use('/api/user', userRoutes); // Alias for singular /api/user/* calls (mounted once is enough, but kept for compat)
 app.use('/api/withdrawals', withdrawalRoutes);
 app.use('/api/partner', partnerRoutes);
 app.use('/api/admin', adminRoutes);

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 
 const couponSchema = new mongoose.Schema({
-  code: { type: String, required: true, unique: true, uppercase: true, index: true },
+  code: { type: String, required: true, unique: true, uppercase: true },
   discountPercent: { type: Number, required: true, min: 0, max: 100 },
   maxDiscount: { type: Number }, // max discount limit in INR
   minOrderValue: { type: Number, default: 0 },

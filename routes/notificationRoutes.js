@@ -1,11 +1,12 @@
 import express from 'express';
 import notificationController from '../controllers/notificationController.js';
-import { protect } from '../middleware/authMiddleware.js';
+import { tokenMiddleware } from '../middleware/tokenMiddleware.js';
+import { languageMiddleware } from '../middleware/languageMiddleware.js';
 
 const router = express.Router();
 
-// All notification routes require authentication
-router.use(protect);
+// All notification routes require authentication (use same JWT middleware as rest of app)
+router.use([languageMiddleware, tokenMiddleware]);
 
 // GET all notifications
 router.get('/', notificationController.getNotifications);

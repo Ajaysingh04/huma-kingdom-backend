@@ -9,7 +9,37 @@ import languageUtility from '../utilities/languageUtility.js';
 import Notification from '../models/Notification.js';
 import User from '../models/User.js';
 import Restaurant from '../models/Restaurant.js';
+import Food from '../models/Food.js';
 import { sendExpoPushNotification } from '../utilities/pushNotificationUtility.js';
+
+const resolveRestaurantId = async (restaurantId) => {
+  if (restaurantId && mongoose.Types.ObjectId.isValid(restaurantId)) {
+    const existing = await Restaurant.findById(restaurantId).select('_id');
+    if (existing) return existing._id;
+  }
+  const humaStore = await Restaurant.findOne({ name: /Huma/i }).select('_id');
+  if (humaStore) return humaStore._id;
+  const anyRest = await Restaurant.findOne({}).select('_id');
+  return anyRest?._id || new mongoose.Types.ObjectId();
+};
+
+const resolveFoodForCartItem = async (item, fallbackRestaurantId) => {
+  const rawFoodId = item.foodId || item.food || item._id || item.id;
+  if (rawFoodId && mongoose.Types.ObjectId.isValid(rawFoodId)) {
+    const found = await foodServices.findById(rawFoodId);
+    if (found) return found;
+  }
+  if (item.name) {
+    const cleanName = String(item.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const byName = await Food.findOne({ name: { $regex: cleanName, $options: 'i' } });
+    if (byName) return byName;
+  }
+  if (fallbackRestaurantId && mongoose.Types.ObjectId.isValid(fallbackRestaurantId)) {
+    const byRest = await Food.findOne({ restaurant: fallbackRestaurantId });
+    if (byRest) return byRest;
+  }
+  return await Food.findOne({});
+};
 
 export const orderController = {
   // Create Razorpay intent for checkout calculation
@@ -28,23 +58,19 @@ export const orderController = {
         return res.json(response);
       }
 
+      restaurantId = await resolveRestaurantId(restaurantId);
+
       let subtotal = 0;
       for (const item of items) {
-        const rawFoodId = item.foodId || item.food || item._id || item.id;
-        if (!rawFoodId || !mongoose.Types.ObjectId.isValid(rawFoodId)) {
-          response.error = constants.VALIDATION_TYPE_ERROR;
-          response.errorMessage = 'Invalid item in cart.';
-          res.statusCode = constants.VALIDATION_STATUS_CODE;
-          return res.json(response);
-        }
-        const foodItem = await foodServices.findById(rawFoodId);
+        const foodItem = await resolveFoodForCartItem(item, restaurantId);
         if (!foodItem) {
           response.error = constants.VALIDATION_TYPE_ERROR;
           response.errorMessage = 'An item in your cart is no longer available.';
           res.statusCode = constants.VALIDATION_STATUS_CODE;
           return res.json(response);
         }
-        subtotal += Number(foodItem.price) * (Number(item.quantity) || 1);
+        const unitPrice = Number(item.price) > 0 ? Number(item.price) : Number(foodItem.price);
+        subtotal += unitPrice * (Number(item.quantity) || 1);
       }
 
       let discount = 0;
@@ -139,32 +165,21 @@ export const orderController = {
       const normMethod = String(paymentMethod || 'cod').toLowerCase();
       const finalPaymentMethod = ['online', 'card', 'upi', 'razorpay'].includes(normMethod) ? 'online' : 'cod';
 
-      if (!restaurantId || !mongoose.Types.ObjectId.isValid(restaurantId)) {
-        const anyRest = await restaurantServices.find({});
-        restaurantId = anyRest?._id || new mongoose.Types.ObjectId();
-      }
+      restaurantId = await resolveRestaurantId(restaurantId);
 
       let subtotal = 0;
       const dbItems = [];
 
       for (const item of items) {
-        const rawFoodId = item.foodId || item.food || item._id || item.id;
         const itemQuantity = Number(item.quantity) || 1;
-
-        if (!rawFoodId || !mongoose.Types.ObjectId.isValid(rawFoodId)) {
-          response.error = constants.VALIDATION_TYPE_ERROR;
-          response.errorMessage = 'Invalid item in cart.';
-          res.statusCode = constants.VALIDATION_STATUS_CODE;
-          return res.json(response);
-        }
-        const foodItem = await foodServices.findById(rawFoodId);
+        const foodItem = await resolveFoodForCartItem(item, restaurantId);
         if (!foodItem) {
           response.error = constants.VALIDATION_TYPE_ERROR;
           response.errorMessage = 'An item in your cart is no longer available.';
           res.statusCode = constants.VALIDATION_STATUS_CODE;
           return res.json(response);
         }
-        const price = Number(foodItem.price);
+        const price = Number(item.price) > 0 ? Number(item.price) : Number(foodItem.price);
         subtotal += price * itemQuantity;
         dbItems.push({
           food: foodItem._id,

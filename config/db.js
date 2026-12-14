@@ -1,20 +1,27 @@
 import mongoose from 'mongoose';
 import dns from 'dns';
 
+// Use public DNS as a fallback for environments where local DNS resolution fails.
 try {
   dns.setServers(['8.8.8.8', '1.1.1.1']);
 } catch (e) {
-  console.warn('Could not set custom DNS servers:', e.message);
+  // dns.setServers may be unavailable in some runtimes; safe to ignore.
 }
 
 const connectDB = async () => {
-  if (mongoose.connection.readyState >= 1) {
+  // 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
+  if (mongoose.connection.readyState === 1) {
     return mongoose.connection;
   }
-  const mongoUri = process.env.MONGO_URI || process.env.DB_URL || process.env.MONGODB_URI;
-  if (!mongoUri) {
-    throw new Error('MONGO_URI (or DB_URL/MONGODB_URI) environment variable is required');
+  if (mongoose.connection.readyState === 2) {
+    return mongoose.connection;
   }
+
+  const mongoUri = process.env.MONGO_URI || process.env.DB_URL;
+  if (!mongoUri) {
+    throw new Error('MONGO_URI (or DB_URL) environment variable is required');
+  }
+
   try {
     const conn = await mongoose.connect(mongoUri, {
       serverSelectionTimeoutMS: 8000
@@ -22,7 +29,8 @@ const connectDB = async () => {
     console.log(`MongoDB Connected: ${conn.connection.host}`);
     return conn;
   } catch (error) {
-    console.warn(`MongoDB Connection Error: ${error.message}`);
+    console.error(`MongoDB Connection Error: ${error.message}`);
+    throw error;
   }
 };
 

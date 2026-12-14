@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 const groupCartSchema = new mongoose.Schema({
   restaurant: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant', required: true },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  code: { type: String, required: true, unique: true, index: true },
+  code: { type: String, required: true, unique: true },
   members: [{
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     name: { type: String }

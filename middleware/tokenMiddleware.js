@@ -6,7 +6,7 @@ export const tokenMiddleware = async (req, res, next) => {
   let token = null;
 
   try {
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    if (req.headers.authorization && /^Bearer\s/i.test(req.headers.authorization)) {
       token = req.headers.authorization.split(' ')[1];
     } else if (req.cookies && req.cookies.token) {
       token = req.cookies.token;
@@ -51,6 +51,14 @@ export const tokenMiddleware = async (req, res, next) => {
 
     // Find active user from database
     const userId = decoded.id || decoded._id;
+    if (!userId) {
+      return res.status(CONSTANTS.UNAUTHORIZED_STATUS_CODE).json({
+        error: CONSTANTS.INVALID_TOKEN_TYPE,
+        message: 'Invalid access token payload.',
+        code: 'INVALID_TOKEN'
+      });
+    }
+
     const user = await userServices.findById(userId, { select: '-password -otp' });
 
     if (!user) {

@@ -9,9 +9,9 @@ const restaurantSchema = new mongoose.Schema({
   cuisineTypes: [{ type: String }],
   rating: { type: Number, default: 4.5 },
   reviewsCount: { type: Number, default: 0 },
-  deliveryTime: { type: Number, required: true, default: 30 }, // average in mins
+  deliveryTime: { type: Number, default: 30 }, // average in mins
   distance: { type: Number, default: 2.5 }, // in km
-  costForTwo: { type: Number, required: true, default: 400 },
+  costForTwo: { type: Number, default: 400 },
   offer: { type: String, default: '' }, // e.g. '50% OFF', '₹100 OFF'
   isVeg: { type: Boolean, default: false },
   isActive: { type: Boolean, default: true },
@@ -23,8 +23,8 @@ const restaurantSchema = new mongoose.Schema({
   servesAlcohol: { type: Boolean, default: false },
   isOpenNow: { type: Boolean, default: true },
   location: { type: String, default: '' },
-  pushToken: { type: String, default: null },
-  fcmToken: { type: String, default: null },
+  pushToken: { type: String },
+  fcmToken: { type: String },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   staff: [{
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
