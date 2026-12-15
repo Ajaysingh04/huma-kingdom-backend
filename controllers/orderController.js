@@ -231,7 +231,7 @@ export const orderController = {
         restaurant: restaurantId,
         items: dbItems,
         deliveryAddress: parsedAddress,
-        status: 'confirmed',
+        status: 'placed',
         billDetails: {
           subtotal,
           deliveryFee,
@@ -527,8 +527,8 @@ export const orderController = {
         where: {
           $or: [
             { deliveryPartner: userId },
-            { status: { $in: ['accepted', 'confirmed', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up'] }, deliveryPartner: { $exists: false } },
-            { status: { $in: ['accepted', 'confirmed', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up'] }, deliveryPartner: null }
+            { status: { $in: ['accepted', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up'] }, deliveryPartner: { $exists: false } },
+            { status: { $in: ['accepted', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up'] }, deliveryPartner: null }
           ]
         },
         populate: [
