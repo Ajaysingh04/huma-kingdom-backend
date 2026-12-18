@@ -10,6 +10,8 @@ const foodSchema = new mongoose.Schema({
   category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
   restaurant: { type: mongoose.Schema.Types.ObjectId, ref: 'Restaurant', required: true },
   inStock: { type: Boolean, default: true },
+  isBestseller: { type: Boolean, default: false },
+  isCombo: { type: Boolean, default: false },
   badge: { type: String, default: '' }, // 'Bestseller', 'Must Try', 'Chef Special'
   dietGoal: [{ type: String }], // 'high-protein', 'keto', 'low-cal', 'vegan'
   mood: [{ type: String }], // 'comfort', 'party', 'quick-bite', 'late-night'

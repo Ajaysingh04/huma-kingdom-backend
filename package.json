@@ -6,7 +6,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
-    "dev": "nodemon server.js"
+    "dev": "nodemon server.js",
+    "migrate:single-vendor:dry-run": "node scripts/migrate_single_vendor_catalog.js",
+    "migrate:single-vendor:apply": "node scripts/migrate_single_vendor_catalog.js --apply"
   },
   "dependencies": {
     "@clerk/clerk-sdk-node": "^4.13.23",

@@ -449,7 +449,12 @@ export const partnerController = {
         return res.json(response);
       }
 
-      const deleted = await foodServices.delete({ _id: id });
+      // Keep the food document for historical order references; removing it
+      // from stock hides it from customers while preserving order details.
+      const deleted = await foodServices.update({
+        where: { _id: id },
+        updateEntity: { inStock: false }
+      });
       if (!deleted) {
         response.error = constants.NOT_FOUND_TYPE_ERROR;
         response.errorMessage = constants.FOOD_NOT_FOUND;

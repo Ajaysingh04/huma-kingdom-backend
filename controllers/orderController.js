@@ -13,32 +13,31 @@ import Food from '../models/Food.js';
 import { sendExpoPushNotification } from '../utilities/pushNotificationUtility.js';
 
 const resolveRestaurantId = async (restaurantId) => {
-  if (restaurantId && mongoose.Types.ObjectId.isValid(restaurantId)) {
-    const existing = await Restaurant.findById(restaurantId).select('_id');
-    if (existing) return existing._id;
+  if (process.env.SINGLE_VENDOR_RESTAURANT_ID) {
+    restaurantId = process.env.SINGLE_VENDOR_RESTAURANT_ID;
   }
-  const humaStore = await Restaurant.findOne({ name: /Huma/i }).select('_id');
-  if (humaStore) return humaStore._id;
-  const anyRest = await Restaurant.findOne({}).select('_id');
-  return anyRest?._id || new mongoose.Types.ObjectId();
+  if (!restaurantId || !mongoose.Types.ObjectId.isValid(restaurantId)) return null;
+  const restaurant = await Restaurant.findById(restaurantId).select('_id');
+  return restaurant?._id || null;
 };
 
 const resolveFoodForCartItem = async (item, fallbackRestaurantId) => {
+  if (!fallbackRestaurantId) return null;
   const rawFoodId = item.foodId || item.food || item._id || item.id;
   if (rawFoodId && mongoose.Types.ObjectId.isValid(rawFoodId)) {
     const found = await foodServices.findById(rawFoodId);
-    if (found) return found;
+    if (found && String(found.restaurant) === String(fallbackRestaurantId) && found.inStock !== false) return found;
   }
   if (item.name) {
     const cleanName = String(item.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const byName = await Food.findOne({ name: { $regex: cleanName, $options: 'i' } });
+    const byName = await Food.findOne({
+      name: { $regex: `^${cleanName}$`, $options: 'i' },
+      restaurant: fallbackRestaurantId,
+      inStock: true
+    });
     if (byName) return byName;
   }
-  if (fallbackRestaurantId && mongoose.Types.ObjectId.isValid(fallbackRestaurantId)) {
-    const byRest = await Food.findOne({ restaurant: fallbackRestaurantId });
-    if (byRest) return byRest;
-  }
-  return await Food.findOne({});
+  return null;
 };
 
 export const orderController = {
@@ -59,6 +58,12 @@ export const orderController = {
       }
 
       restaurantId = await resolveRestaurantId(restaurantId);
+      if (!restaurantId) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Please choose an active restaurant from the live menu.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
 
       let subtotal = 0;
       for (const item of items) {
@@ -69,7 +74,7 @@ export const orderController = {
           res.statusCode = constants.VALIDATION_STATUS_CODE;
           return res.json(response);
         }
-        const unitPrice = Number(item.price) > 0 ? Number(item.price) : Number(foodItem.price);
+        const unitPrice = Number(foodItem.price);
         subtotal += unitPrice * (Number(item.quantity) || 1);
       }
 
@@ -154,18 +159,35 @@ export const orderController = {
         };
       } else if (typeof deliveryAddress === 'object' && deliveryAddress !== null) {
         parsedAddress = {
-          street: deliveryAddress.street || deliveryAddress.addressLine1 || deliveryAddress.address || 'Sector 62',
+          street: deliveryAddress.addressLine1 || deliveryAddress.street || deliveryAddress.address || 'Sector 62',
           city: deliveryAddress.city || 'Noida',
           state: deliveryAddress.state || 'UP',
-          zipCode: deliveryAddress.zipCode || deliveryAddress.pincode || '201309'
+          zipCode: deliveryAddress.zipCode || deliveryAddress.pincode || '201309',
+          ...(Array.isArray(deliveryAddress.location?.coordinates) && deliveryAddress.location.coordinates.length === 2
+            ? { location: { type: 'Point', coordinates: deliveryAddress.location.coordinates.map(Number) } }
+            : deliveryAddress.coordinates?.latitude && deliveryAddress.coordinates?.longitude
+              ? { location: { type: 'Point', coordinates: [Number(deliveryAddress.coordinates.longitude), Number(deliveryAddress.coordinates.latitude)] } }
+              : {})
         };
       }
 
       // Payment method normalization
       const normMethod = String(paymentMethod || 'cod').toLowerCase();
       const finalPaymentMethod = ['online', 'card', 'upi', 'razorpay'].includes(normMethod) ? 'online' : 'cod';
+      if (finalPaymentMethod !== 'cod') {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Online payment is not available in this checkout yet. Please choose Cash on Delivery.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
 
       restaurantId = await resolveRestaurantId(restaurantId);
+      if (!restaurantId) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Please choose an active restaurant from the live menu.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
 
       let subtotal = 0;
       const dbItems = [];
@@ -179,7 +201,7 @@ export const orderController = {
           res.statusCode = constants.VALIDATION_STATUS_CODE;
           return res.json(response);
         }
-        const price = Number(item.price) > 0 ? Number(item.price) : Number(foodItem.price);
+        const price = Number(foodItem.price);
         subtotal += price * itemQuantity;
         dbItems.push({
           food: foodItem._id,
@@ -260,7 +282,8 @@ export const orderController = {
       const populatedOrder = await orderServices.findById(newOrder._id, {
         populate: [
           { path: 'restaurant', select: 'name distance owner bannerImage' },
-          { path: 'user', select: 'name phone email' }
+          { path: 'user', select: 'name phone email' },
+          { path: 'items.food', select: 'name image isVeg price' }
         ]
       });
 
@@ -324,7 +347,6 @@ export const orderController = {
       }
 
       if (global.io) {
-        global.io.to('delivery_partners').emit('newOrderAvailable', populatedOrder);
         global.io.emit('newOrderReceived', populatedOrder);
 
         if (populatedOrder?.restaurant?._id) {
@@ -362,9 +384,10 @@ export const orderController = {
       }
 
       const order = await orderServices.findById(req.params.id, {
+        select: req.user?.role === 'user' ? '+deliveryOtp' : undefined,
         populate: [
           { path: 'user', select: 'name email phone' },
-          { path: 'restaurant', select: 'name bannerImage description distance deliveryTime' },
+          { path: 'restaurant', select: 'name bannerImage description distance deliveryTime address location' },
           { path: 'items.food', select: 'name image isVeg' },
           { path: 'deliveryPartner', select: 'name phone' }
         ]
@@ -391,7 +414,7 @@ export const orderController = {
         forbidden = !!partnerRestaurantId && orderRestaurantId !== partnerRestaurantId;
       } else if (req.user.role === 'delivery') {
         // Delivery may only view orders assigned to them
-        forbidden = !!assignedPartnerId && assignedPartnerId !== currentUserId;
+        forbidden = assignedPartnerId !== currentUserId;
       }
 
       if (forbidden) {
@@ -400,6 +423,17 @@ export const orderController = {
         res.statusCode = constants.FORBIDDEN_STATUS_CODE;
         return res.json(response);
       }
+
+      if (req.user?.role === 'user' && !order.deliveryOtp) {
+        order.deliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+        await orderServices.update({ where: { _id: order._id }, updateEntity: { deliveryOtp: order.deliveryOtp } });
+      }
+
+      // Keep each OTP visible only to the party that must use it.
+      if (req.user.role === 'user') {
+        delete order.handoverOtp;
+        if (!['picked_up', 'out_for_delivery', 'out-for-delivery'].includes(order.status)) delete order.deliveryOtp;
+      } else delete order.deliveryOtp;
 
       res.statusCode = constants.SUCCESS_STATUS_CODE;
       return res.json(order);
@@ -429,12 +463,26 @@ export const orderController = {
 
       const orders = await orderServices.findAll({
         where: { user: userId },
+        select: '+deliveryOtp',
         populate: [
           { path: 'restaurant', select: 'name bannerImage banner image address rating cuisines' },
-          { path: 'items.food', select: 'name price image isVeg' }
+          { path: 'items.food', select: 'name price image isVeg' },
+          { path: 'deliveryPartner', select: 'name phone' }
         ],
         sort: { createdAt: -1 }
       });
+
+      for (const order of orders) {
+        delete order.handoverOtp;
+        if (!order.deliveryOtp) {
+          order.deliveryOtp = String(Math.floor(1000 + Math.random() * 9000));
+          await orderServices.update({
+            where: { _id: order._id },
+            updateEntity: { deliveryOtp: order.deliveryOtp }
+          });
+        }
+        if (!['picked_up', 'out_for_delivery', 'out-for-delivery'].includes(order.status)) delete order.deliveryOtp;
+      }
 
       res.statusCode = constants.SUCCESS_STATUS_CODE || 200;
       return res.json(orders || []);
@@ -481,17 +529,17 @@ export const orderController = {
 
     try {
       const userId = req.user._id || res.locals.userData?._id;
-      const userEmail = (req.user?.email || res.locals.userData?.email || '').toLowerCase();
       const restaurants = await restaurantServices.findAll({
         where: {
           $or: [{ owner: userId }, { 'staff.user': userId }]
         }
       });
       const restaurantIds = restaurants.map((r) => r._id);
-
-      const whereClause = (restaurantIds.length === 0 || userEmail === 'huma@vendor.com')
-        ? {}
-        : { restaurant: { $in: restaurantIds } };
+      if (req.user?.role !== 'admin' && restaurantIds.length === 0) {
+        res.statusCode = constants.SUCCESS_STATUS_CODE;
+        return res.json([]);
+      }
+      const whereClause = req.user?.role === 'admin' ? {} : { restaurant: { $in: restaurantIds } };
 
       const orders = await orderServices.findAll({
         where: whereClause,
@@ -539,8 +587,19 @@ export const orderController = {
         sort: { createdAt: -1 }
       });
 
+      const riderOrders = orders.map((order) => {
+        const assignedId = String(order.deliveryPartner?._id || order.deliveryPartner || '');
+        const isAssignedRider = assignedId === String(userId);
+        const canSeeCustomer = isAssignedRider && ['picked_up', 'out_for_delivery', 'out-for-delivery'].includes(order.status);
+        if (!canSeeCustomer) delete order.deliveryAddress;
+        if (!canSeeCustomer) delete order.user;
+        delete order.handoverOtp;
+        delete order.deliveryOtp;
+        return order;
+      });
+
       res.statusCode = constants.SUCCESS_STATUS_CODE;
-      return res.json(orders);
+      return res.json(riderOrders);
     } catch (error) {
       console.error('error on orderController.getAssignedOrders:', error);
       response.error = constants.SOMETHING_WENT_WRONG_TYPE;
@@ -554,7 +613,7 @@ export const orderController = {
   updateOrderStatus: async (req, res) => {
     const myLang = res.locals.language;
     const constants = await languageUtility(myLang);
-    const { status, paymentStatus, deliveryPartnerId } = req.body;
+    const { status, paymentStatus, deliveryPartnerId, paymentCollectedMethod } = req.body;
     let response = {};
 
     try {
@@ -572,22 +631,116 @@ export const orderController = {
 
       let normalizedStatus = status;
 
+      if (userRole === 'partner') {
+        const restaurants = await restaurantServices.findAll({
+          where: {
+            $or: [{ owner: currentUserId }, { 'staff.user': currentUserId }]
+          }
+        });
+        const ownsOrderRestaurant = restaurants.some((restaurant) =>
+          String(restaurant._id) === String(order.restaurant?._id || order.restaurant)
+        );
+        if (!ownsOrderRestaurant) {
+          response.error = constants.FORBIDDEN_TYPE_ERROR;
+          response.errorMessage = 'You can only update orders for your own restaurant.';
+          res.statusCode = constants.FORBIDDEN_STATUS_CODE;
+          return res.json(response);
+        }
+
+        const allowedVendorTransitions = {
+          placed: ['accepted', 'cancelled'],
+          pending: ['accepted', 'cancelled'],
+          confirmed: ['accepted', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'cancelled'],
+          accepted: ['preparing', 'packed', 'ready', 'ready_for_pickup', 'cancelled'],
+          preparing: ['packed', 'ready', 'ready_for_pickup', 'cancelled'],
+          packed: ['ready', 'ready_for_pickup', 'cancelled'],
+          ready: [],
+          ready_for_pickup: []
+        };
+        if (normalizedStatus && !(allowedVendorTransitions[order.status] || []).includes(normalizedStatus)) {
+          response.error = constants.VALIDATION_TYPE_ERROR;
+          response.errorMessage = `An order in ${order.status} status cannot be changed to ${normalizedStatus}.`;
+          res.statusCode = constants.VALIDATION_STATUS_CODE;
+          return res.json(response);
+        }
+      }
+
       if (userRole === 'delivery') {
-        if (['picked_up', 'out-for-delivery', 'out_for_delivery', 'delivered', 'packed', 'ready'].includes(normalizedStatus)) {
-          updateEntity.status = normalizedStatus;
-          if (normalizedStatus === 'delivered') updateEntity.deliveredAt = new Date();
+        const assignedRiderId = order.deliveryPartner?._id || order.deliveryPartner;
+        if (assignedRiderId && String(assignedRiderId) !== String(currentUserId)) {
+          response.error = constants.FORBIDDEN_TYPE_ERROR;
+          response.errorMessage = 'This order has already been assigned to another delivery partner.';
+          res.statusCode = constants.FORBIDDEN_STATUS_CODE;
+          return res.json(response);
         }
-        if (!order.deliveryPartner) {
+        if (!assignedRiderId && normalizedStatus !== order.status) {
+          response.errorMessage = 'Accept this delivery request before updating its status.';
+          res.statusCode = constants.VALIDATION_STATUS_CODE;
+          return res.json(response);
+        }
+        if (normalizedStatus === order.status && ['accepted', 'preparing', 'packed', 'ready', 'ready_for_pickup'].includes(order.status)) {
+          if (!assignedRiderId) {
+            const claimed = await orderServices.update({
+              where: {
+                _id: req.params.id,
+                status: order.status,
+                $or: [{ deliveryPartner: { $exists: false } }, { deliveryPartner: null }]
+              },
+              updateEntity: { deliveryPartner: currentUserId }
+            });
+            if (!claimed) {
+              response.errorMessage = 'This order was just accepted by another delivery partner.';
+              res.statusCode = 409;
+              return res.json(response);
+            }
+            res.statusCode = constants.SUCCESS_STATUS_CODE;
+            return res.json(claimed);
+          }
           updateEntity.deliveryPartner = currentUserId;
-        }
-      } else if (userRole === 'admin' || userRole === 'partner') {
-        if (normalizedStatus === 'picked_up' && req.body.handoverOtp && order.handoverOtp) {
-          if (String(req.body.handoverOtp).trim() !== String(order.handoverOtp).trim()) {
-            response.error = constants.VALIDATION_TYPE_ERROR;
-            response.errorMessage = 'Invalid Handover OTP. Please ask the Delivery Rider for the correct 4-digit OTP.';
+        } else if (normalizedStatus === 'picked_up') {
+          const pickupOtp = String(req.body.handoverOtp || '').trim();
+          if (!pickupOtp || pickupOtp !== String(order.handoverOtp || '').trim()) {
+            response.errorMessage = 'Enter the 4-digit pickup OTP provided by the vendor.';
             res.statusCode = constants.VALIDATION_STATUS_CODE;
             return res.json(response);
           }
+          if (!['accepted', 'preparing', 'packed', 'ready', 'ready_for_pickup'].includes(order.status)) {
+            response.errorMessage = 'This order is not ready for pickup.';
+            res.statusCode = constants.VALIDATION_STATUS_CODE;
+            return res.json(response);
+          }
+          updateEntity.status = 'picked_up';
+          updateEntity.deliveryPartner = currentUserId;
+        } else if (['out-for-delivery', 'out_for_delivery'].includes(normalizedStatus)) {
+          if (order.status !== 'picked_up') {
+            response.errorMessage = 'Confirm vendor pickup before starting delivery.';
+            res.statusCode = constants.VALIDATION_STATUS_CODE;
+            return res.json(response);
+          }
+          updateEntity.status = normalizedStatus;
+          updateEntity.deliveryPartner = currentUserId;
+        } else if (normalizedStatus === 'delivered') {
+          const deliveryOtp = String(req.body.deliveryOtp || '').trim();
+          const orderWithDeliveryOtp = await orderServices.findById(req.params.id, { select: '+deliveryOtp' });
+          if (!['picked_up', 'out_for_delivery', 'out-for-delivery'].includes(order.status) || !deliveryOtp || deliveryOtp !== String(orderWithDeliveryOtp?.deliveryOtp || '').trim()) {
+            response.errorMessage = 'Enter the 4-digit delivery OTP provided by the customer.';
+            res.statusCode = constants.VALIDATION_STATUS_CODE;
+            return res.json(response);
+          }
+          updateEntity.status = 'delivered';
+          updateEntity.deliveredAt = new Date();
+          updateEntity.deliveryPartner = currentUserId;
+        } else {
+          response.error = constants.VALIDATION_TYPE_ERROR;
+          response.errorMessage = 'This order cannot move to the requested delivery status.';
+          res.statusCode = constants.VALIDATION_STATUS_CODE;
+          return res.json(response);
+        }
+      } else if (userRole === 'admin' || userRole === 'partner') {
+        if (normalizedStatus === 'picked_up' && userRole !== 'admin') {
+          response.errorMessage = 'The delivery partner must verify the vendor pickup OTP to confirm handover.';
+          res.statusCode = constants.VALIDATION_STATUS_CODE;
+          return res.json(response);
         }
         if (normalizedStatus) {
           updateEntity.status = normalizedStatus;
@@ -597,10 +750,23 @@ export const orderController = {
         if (deliveryPartnerId) updateEntity.deliveryPartner = deliveryPartnerId;
       }
 
+      if (userRole === 'delivery' && normalizedStatus === 'delivered' && paymentCollectedMethod) {
+        updateEntity.paymentCollectedMethod = paymentCollectedMethod;
+      }
+
+      const updateWhere = userRole === 'delivery'
+        ? { _id: req.params.id, status: order.status, deliveryPartner: currentUserId }
+        : { _id: req.params.id };
       const updatedOrder = await orderServices.update({
-        where: { _id: req.params.id },
+        where: updateWhere,
         updateEntity
       });
+
+      if (!updatedOrder) {
+        response.errorMessage = 'This order changed while you were updating it. Refresh and try again.';
+        res.statusCode = 409;
+        return res.json(response);
+      }
 
       if (global.io) {
         global.io.to(`order_${updatedOrder._id}`).emit('orderStatusUpdated', {
@@ -614,7 +780,9 @@ export const orderController = {
           status: updatedOrder.status,
           paymentStatus: updatedOrder.paymentDetails?.status
         });
-        if (['packed', 'preparing', 'ready'].includes(updatedOrder.status) && !updatedOrder.deliveryPartner) {
+        if (updatedOrder.status === 'accepted' && order.status !== 'accepted' && !updatedOrder.deliveryPartner) {
+          global.io.to('delivery_partners').emit('newOrderAvailable', updatedOrder);
+        } else if (['packed', 'preparing', 'ready', 'ready_for_pickup'].includes(updatedOrder.status) && !updatedOrder.deliveryPartner) {
           global.io.to('delivery_partners').emit('newOrderAvailable', updatedOrder);
         }
       }
@@ -638,10 +806,36 @@ export const orderController = {
     let response = {};
 
     try {
+      const userId = req.user?._id || res.locals.userData?._id;
+      const order = await orderServices.findById(orderId);
+      if (!order) {
+        response.error = constants.NOT_FOUND_TYPE_ERROR;
+        response.errorMessage = constants.ORDER_NOT_FOUND;
+        res.statusCode = constants.NOT_FOUND_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const assignedRiderId = order.deliveryPartner?._id || order.deliveryPartner;
+      if (String(assignedRiderId || '') !== String(userId || '')) {
+        response.error = constants.FORBIDDEN_TYPE_ERROR;
+        response.errorMessage = 'Only the delivery partner assigned to this order can update its location.';
+        res.statusCode = constants.FORBIDDEN_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const latitude = Number(lat);
+      const longitude = Number(lng);
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Valid latitude and longitude are required.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
+
       const updated = await orderServices.update({
-        where: { _id: orderId },
+        where: { _id: orderId, deliveryPartner: userId },
         updateEntity: {
-          deliveryCoordinates: { lat: parseFloat(lat), lng: parseFloat(lng) }
+          deliveryCoordinates: { lat: latitude, lng: longitude }
         }
       });
 

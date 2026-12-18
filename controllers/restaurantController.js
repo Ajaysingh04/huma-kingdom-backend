@@ -29,6 +29,11 @@ export const restaurantController = {
 
     try {
       let queryObject = { isActive: { $ne: false } };
+      // When single-vendor mode is configured, the public catalog must only
+      // expose the restaurant that owns the shared menu.
+      if (process.env.SINGLE_VENDOR_RESTAURANT_ID) {
+        queryObject._id = process.env.SINGLE_VENDOR_RESTAURANT_ID;
+      }
 
       if (isDining !== undefined) {
         queryObject.isDining = isDining === 'true';
@@ -81,7 +86,8 @@ export const restaurantController = {
     let response = {};
 
     try {
-      const restaurant = await restaurantServices.findById(req.params.id);
+      const restaurantId = process.env.SINGLE_VENDOR_RESTAURANT_ID || req.params.id;
+      const restaurant = await restaurantServices.findById(restaurantId);
       if (!restaurant) {
         response.error = constants.NOT_FOUND_TYPE_ERROR;
         response.errorMessage = constants.RESTAURANT_NOT_FOUND;

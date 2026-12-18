@@ -118,7 +118,7 @@ export const foodController = {
   getRestaurantMenu: async (req, res) => {
     const myLang = res.locals.language;
     const constants = await languageUtility(myLang);
-    const { restaurantId } = req.params;
+    const restaurantId = process.env.SINGLE_VENDOR_RESTAURANT_ID || req.params.restaurantId;
     let response = {};
 
     try {
@@ -173,6 +173,9 @@ export const foodController = {
       if (req.query.all !== 'true') {
         filter.inStock = true;
       }
+      if (process.env.SINGLE_VENDOR_RESTAURANT_ID) {
+        filter.restaurant = process.env.SINGLE_VENDOR_RESTAURANT_ID;
+      }
       const foods = await foodServices.findAll({
         where: filter,
         populate: 'restaurant'
@@ -205,7 +208,17 @@ export const foodController = {
         return res.json(response);
       }
 
-      const image = req.fileUrl || '/assets/dish_default.jpg';
+      if (process.env.SINGLE_VENDOR_RESTAURANT_ID) {
+        restaurant = process.env.SINGLE_VENDOR_RESTAURANT_ID;
+      }
+      if (!restaurant) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Restaurant is required to create a menu item.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
+
+      const image = req.fileUrl || req.body.image || '/assets/dish_default.jpg';
       const food = await foodServices.insert({
         name,
         description,
@@ -235,6 +248,9 @@ export const foodController = {
 
     try {
       const updates = { ...req.body };
+      if (process.env.SINGLE_VENDOR_RESTAURANT_ID) {
+        updates.restaurant = process.env.SINGLE_VENDOR_RESTAURANT_ID;
+      }
       if (req.fileUrl) updates.image = req.fileUrl;
       if (updates.price !== undefined) updates.price = parseFloat(updates.price);
       if (updates.isVeg !== undefined) updates.isVeg = updates.isVeg === 'true' || updates.isVeg === true;

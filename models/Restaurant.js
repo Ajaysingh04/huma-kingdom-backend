@@ -45,8 +45,8 @@ const restaurantSchema = new mongoose.Schema({
     state: { type: String, default: 'MP' },
     zipCode: { type: String, default: '452001' },
     coordinates: {
-      lat: { type: Number, default: 22.7196 },
-      lng: { type: Number, default: 75.8577 }
+      lat: { type: Number, default: undefined },
+      lng: { type: Number, default: undefined }
     }
   },
   bankDetails: {

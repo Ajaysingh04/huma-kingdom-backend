@@ -10,9 +10,15 @@ const orderSchema = new mongoose.Schema({
   }],
   deliveryAddress: {
     street: { type: String, required: true },
+    addressLine1: { type: String, trim: true },
+    addressLine2: { type: String, trim: true },
     city: { type: String, required: true },
     state: { type: String, required: true },
-    zipCode: { type: String, required: true }
+    zipCode: { type: String, required: true },
+    location: {
+      type: { type: String, enum: ['Point'], default: 'Point' },
+      coordinates: { type: [Number], default: undefined }
+    }
   },
   billDetails: {
     subtotal: { type: Number, required: true },
@@ -38,6 +44,12 @@ const orderSchema = new mongoose.Schema({
   handoverOtp: {
     type: String,
     default: () => String(Math.floor(1000 + Math.random() * 9000))
+  },
+  // Only the customer sees this code; it is required to complete delivery.
+  deliveryOtp: {
+    type: String,
+    default: () => String(Math.floor(1000 + Math.random() * 9000)),
+    select: false
   },
   paymentCollectedMethod: { type: String },
   deliveryPartner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }, // role must be 'delivery'
