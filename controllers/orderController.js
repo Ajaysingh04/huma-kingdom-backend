@@ -11,11 +11,10 @@ import User from '../models/User.js';
 import Restaurant from '../models/Restaurant.js';
 import Food from '../models/Food.js';
 import { sendExpoPushNotification } from '../utilities/pushNotificationUtility.js';
+import { SINGLE_VENDOR_RESTAURANT_ID } from '../config/singleVendor.js';
 
 const resolveRestaurantId = async (restaurantId) => {
-  if (process.env.SINGLE_VENDOR_RESTAURANT_ID) {
-    restaurantId = process.env.SINGLE_VENDOR_RESTAURANT_ID;
-  }
+  restaurantId = SINGLE_VENDOR_RESTAURANT_ID;
   if (!restaurantId || !mongoose.Types.ObjectId.isValid(restaurantId)) return null;
   const restaurant = await Restaurant.findById(restaurantId).select('_id');
   return restaurant?._id || null;
