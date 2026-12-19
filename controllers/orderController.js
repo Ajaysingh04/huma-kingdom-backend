@@ -65,6 +65,7 @@ export const orderController = {
       }
 
       let subtotal = 0;
+      const fingerprintItems = [];
       for (const item of items) {
         const foodItem = await resolveFoodForCartItem(item, restaurantId);
         if (!foodItem) {
@@ -74,7 +75,9 @@ export const orderController = {
           return res.json(response);
         }
         const unitPrice = Number(foodItem.price);
-        subtotal += unitPrice * (Number(item.quantity) || 1);
+        const quantity = Number(item.quantity) || 1;
+        subtotal += unitPrice * quantity;
+        fingerprintItems.push({ foodId: String(foodItem._id), quantity });
       }
 
       let discount = 0;
@@ -102,7 +105,12 @@ export const orderController = {
       const codCharge = paymentMethod === 'cod' ? Math.ceil(distance) * 5 : 0;
       const grandTotal = subtotal + deliveryFee + tax + codCharge - discount;
 
-      const rzpData = await paymentUtility.createRazorpayOrder(grandTotal, `intent_${Date.now()}`);
+      const userId = req.user._id || res.locals.userData?._id;
+      const rzpData = await paymentUtility.createRazorpayOrder(grandTotal, `intent_${Date.now()}`, {
+        userId: String(userId),
+        restaurantId: String(restaurantId),
+        cartFingerprint: paymentUtility.createCartFingerprint(fingerprintItems)
+      });
 
       res.statusCode = constants.SUCCESS_STATUS_CODE;
       return res.json({
@@ -173,12 +181,6 @@ export const orderController = {
       // Payment method normalization
       const normMethod = String(paymentMethod || 'cod').toLowerCase();
       const finalPaymentMethod = ['online', 'card', 'upi', 'razorpay'].includes(normMethod) ? 'online' : 'cod';
-      if (finalPaymentMethod !== 'cod') {
-        response.error = constants.VALIDATION_TYPE_ERROR;
-        response.errorMessage = 'Online payment is not available in this checkout yet. Please choose Cash on Delivery.';
-        res.statusCode = constants.VALIDATION_STATUS_CODE;
-        return res.json(response);
-      }
 
       restaurantId = await resolveRestaurantId(restaurantId);
       if (!restaurantId) {
@@ -236,16 +238,39 @@ export const orderController = {
 
       const deliveryFee = subtotal >= 500 ? 0 : 40;
       const tax = Math.round(subtotal * 0.05);
+      if (finalPaymentMethod === 'cod' && subtotal < 100) {
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = 'Cash on Delivery is available only for item subtotals of ₹100 or more.';
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
       const codCharge = finalPaymentMethod === 'cod' ? Math.ceil(distance) * 5 : 0;
       const grandTotal = subtotal + deliveryFee + tax + codCharge - discount;
-
       const userId = req.user._id || res.locals.userData?._id;
+
+      let onlinePaymentVerified = false;
+      if (finalPaymentMethod === 'online') {
+        try {
+          onlinePaymentVerified = Boolean(preVerified) && await paymentUtility.verifyRazorpayPayment(razorpayPaymentDetails, grandTotal, {
+            userId: String(userId),
+            restaurantId: String(restaurantId),
+            cartFingerprint: paymentUtility.createCartFingerprint(dbItems)
+          });
+        } catch (paymentError) {
+          console.error('Razorpay payment verification failed:', paymentError?.message);
+        }
+        if (!onlinePaymentVerified) {
+          response.error = constants.VALIDATION_TYPE_ERROR;
+          response.errorMessage = 'Online payment could not be verified. Please retry the payment.';
+          res.statusCode = constants.VALIDATION_STATUS_CODE;
+          return res.json(response);
+        }
+      }
+
       // Never trust client preVerified in production. Only mark paid after real
-      // server-side Razorpay verification (verifyPayment). Demo paid is allowed
-      // only in non-production with ALLOW_DEMO_TOKENS=true.
-      const allowDemoPay = process.env.NODE_ENV !== 'production' && process.env.ALLOW_DEMO_TOKENS === 'true';
-      const paymentStatus = (finalPaymentMethod === 'cod' || !preVerified || !allowDemoPay) ? 'pending' : 'paid';
-      const paymentId = (preVerified && allowDemoPay) ? (razorpayPaymentDetails?.razorpay_payment_id || `rzp_mock_${Date.now()}`) : undefined;
+      // server-side Razorpay verification.
+      const paymentStatus = onlinePaymentVerified ? 'completed' : 'pending';
+      const paymentId = onlinePaymentVerified ? razorpayPaymentDetails.razorpay_payment_id : undefined;
 
       const newOrder = await orderServices.insert({
         user: userId,

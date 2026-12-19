@@ -214,9 +214,17 @@ export const withdrawalController = {
       });
 
       let totalEarnings = 0;
+      let todayEarnings = 0;
+      const todayInIndia = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+      }).format(new Date());
       const orderTransactions = orders.map(order => {
         const payout = order.billDetails?.deliveryFee || 40;
         totalEarnings += payout;
+        const earnedAt = order.deliveredAt || order.updatedAt;
+        if (earnedAt && new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit'
+        }).format(new Date(earnedAt)) === todayInIndia) todayEarnings += payout;
         return {
           id: order._id.toString(),
           type: 'Delivery Earnings',
@@ -251,6 +259,7 @@ export const withdrawalController = {
 
       res.statusCode = constants.SUCCESS_STATUS_CODE;
       return res.json({
+        todayEarnings,
         totalEarnings,
         totalWithdrawn,
         availableBalance,

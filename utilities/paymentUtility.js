@@ -17,7 +17,7 @@ export const getRazorpayInstance = () => {
   return razorpayInstance;
 };
 
-export const createRazorpayOrder = async (amountInRupees, receipt) => {
+export const createRazorpayOrder = async (amountInRupees, receipt, notes = {}) => {
   const rzp = getRazorpayInstance();
   const amountInPaise = Math.round(amountInRupees * 100);
 
@@ -25,7 +25,8 @@ export const createRazorpayOrder = async (amountInRupees, receipt) => {
     const order = await rzp.orders.create({
       amount: amountInPaise,
       currency: 'INR',
-      receipt: receipt || `rec_${Date.now()}`
+      receipt: receipt || `rec_${Date.now()}`,
+      notes
     });
     return {
       razorpayOrderId: order.id,
@@ -62,8 +63,35 @@ export const verifyRazorpaySignature = (orderId, paymentId, signature) => {
   return generatedSignature === signature;
 };
 
+export const createCartFingerprint = (items = []) => {
+  const normalized = items.map((item) => `${item.foodId || item.food || item._id || item.id}:${Number(item.quantity) || 1}`).sort();
+  return crypto.createHash('sha256').update(normalized.join('|')).digest('hex');
+};
+
+export const verifyRazorpayPayment = async (details, expectedAmountInRupees, expectedOrderData = {}) => {
+  const orderId = details?.razorpay_order_id;
+  const paymentId = details?.razorpay_payment_id;
+  const signature = details?.razorpay_signature;
+  if (!orderId || !paymentId || !verifyRazorpaySignature(orderId, paymentId, signature)) return false;
+
+  const rzp = getRazorpayInstance();
+  if (!rzp) return false;
+  const [payment, order] = await Promise.all([rzp.payments.fetch(paymentId), rzp.orders.fetch(orderId)]);
+  return payment?.order_id === orderId &&
+    payment?.status === 'captured' &&
+    String(payment?.currency || '').toUpperCase() === 'INR' &&
+    Number(payment?.amount) === Math.round(Number(expectedAmountInRupees) * 100) &&
+    Number(order?.amount) === Math.round(Number(expectedAmountInRupees) * 100) &&
+    order?.status === 'paid' &&
+    order?.notes?.userId === String(expectedOrderData.userId) &&
+    order?.notes?.restaurantId === String(expectedOrderData.restaurantId) &&
+    order?.notes?.cartFingerprint === expectedOrderData.cartFingerprint;
+};
+
 export default {
   getRazorpayInstance,
   createRazorpayOrder,
-  verifyRazorpaySignature
+  createCartFingerprint,
+  verifyRazorpaySignature,
+  verifyRazorpayPayment
 };
