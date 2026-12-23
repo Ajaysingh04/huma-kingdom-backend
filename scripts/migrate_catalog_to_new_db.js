@@ -7,7 +7,7 @@ try { dns.setServers(['8.8.8.8', '1.1.1.1']); } catch (e) {}
 dotenv.config();
 
 const isApply = process.argv.includes('--apply');
-const sourceUri = process.env.SOURCE_MONGO_URI;
+const sourceUri = process.env.SOURCE_MONGO_URI || process.env.MONGO_URI;
 const targetUri = process.env.TARGET_MONGO_URI;
 const sourceRestaurantId = process.env.SOURCE_RESTAURANT_ID || '';
 const targetRestaurantId = process.env.TARGET_RESTAURANT_ID || '';
