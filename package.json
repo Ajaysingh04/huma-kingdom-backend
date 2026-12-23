@@ -8,7 +8,9 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "migrate:single-vendor:dry-run": "node scripts/migrate_single_vendor_catalog.js",
-    "migrate:single-vendor:apply": "node scripts/migrate_single_vendor_catalog.js --apply"
+    "migrate:single-vendor:apply": "node scripts/migrate_single_vendor_catalog.js --apply",
+    "migrate:catalog:dry-run": "node scripts/migrate_catalog_to_new_db.js",
+    "migrate:catalog:apply": "node scripts/migrate_catalog_to_new_db.js --apply"
   },
   "dependencies": {
     "@clerk/clerk-sdk-node": "^4.13.23",

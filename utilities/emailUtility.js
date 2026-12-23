@@ -10,7 +10,7 @@ export const generateOtpEmailHtml = ({ name, otp, type = 'Account Verification' 
 <head>
   <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Appsica Food OTP Verification</title>
+  <title>Huma Kingdom OTP Verification</title>
 </head>
 <body style="margin: 0; padding: 20px 0; background-color: #f4f6f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
   <table border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -29,8 +29,8 @@ export const generateOtpEmailHtml = ({ name, otp, type = 'Account Verification' 
                 </tr>
                 <tr>
                   <td align="center" style="padding-top: 12px;">
-                    <h1 style="margin: 0; color: #ffffff; font-size: 26px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase;">Appsica Food</h1>
-                    <p style="margin: 4px 0 0 0; color: #ffedd5; font-size: 13px; font-weight: 600; letter-spacing: 0.5px;">FAST & FRESH FOOD DELIVERY</p>
+                    <h1 style="margin: 0; color: #ffffff; font-size: 26px; font-weight: 900; letter-spacing: 0.5px; text-transform: uppercase;">Huma Kingdom</h1>
+                    <p style="margin: 4px 0 0 0; color: #ffedd5; font-size: 13px; font-weight: 600; letter-spacing: 0.5px;">THE ROYAL TASTE OF NATURE</p>
                   </td>
                 </tr>
               </table>
@@ -47,7 +47,7 @@ export const generateOtpEmailHtml = ({ name, otp, type = 'Account Verification' 
                       Hello ${name || 'Valued Foodie'} 👋
                     </h2>
                     <p style="margin: 0 0 20px 0; color: #4b5563; font-size: 14.5px; line-height: 1.6;">
-                      Thank you for choosing <strong>Appsica Food</strong>! Use the 6-digit verification code below to complete your <strong>${type}</strong>:
+                      Thank you for choosing <strong>Huma Kingdom</strong>! Use the 6-digit verification code below to complete your <strong>${type}</strong>:
                     </p>
                   </td>
                 </tr>
@@ -93,7 +93,7 @@ export const generateOtpEmailHtml = ({ name, otp, type = 'Account Verification' 
           <tr>
             <td style="background-color: #f8fafc; border-top: 1px solid #e5e7eb; padding: 22px 24px; text-align: center;">
               <p style="margin: 0; color: #475569; font-size: 12.5px; font-weight: 700;">
-                © 2026 <span style="color: #ea580c;">Appsica Food Delivery</span>
+                © 2026 <span style="color: #ea580c;">Huma Kingdom</span>
               </p>
               <p style="margin: 4px 0 0 0; color: #94a3b8; font-size: 11.5px;">
                 Delivering hot & tasty food to your doorstep with love 🍕🍔🚀
@@ -162,7 +162,7 @@ export const generateWelcomeEmailHtml = ({ name, role = 'customer' }) => {
           <tr>
             <td style="background-color: #f8fafc; border-top: 1px solid #e5e7eb; padding: 20px 24px; text-align: center;">
               <p style="margin: 0; color: #475569; font-size: 12.5px; font-weight: 700;">
-                © 2026 <span style="color: #ea580c;">Appsica Food Delivery</span>
+                © 2026 <span style="color: #ea580c;">Huma Kingdom</span>
               </p>
             </td>
           </tr>
@@ -177,10 +177,15 @@ export const generateWelcomeEmailHtml = ({ name, role = 'customer' }) => {
 
 export const sendEmail = async (options) => {
   try {
-    const user = process.env.EMAIL_USER || 'appsica086@gmail.com';
-    const pass = process.env.EMAIL_PASS || 'rjyntsjzdzpnqwhz';
+    const user = process.env.EMAIL_USER;
+    const pass = process.env.EMAIL_PASS;
     const host = process.env.EMAIL_HOST || 'smtp.gmail.com';
-    const port = parseInt(process.env.EMAIL_PORT || '465');
+    const port = parseInt(process.env.EMAIL_PORT || '465', 10);
+
+    if (!user || !pass) {
+      console.warn('[Email Skipped] EMAIL_USER or EMAIL_PASS not configured in environment.');
+      return false;
+    }
 
     const isGmail = host.includes('gmail') || user.endsWith('@gmail.com');
     const transporter = nodemailer.createTransport(
@@ -204,7 +209,7 @@ export const sendEmail = async (options) => {
     );
 
     const mailOptions = {
-      from: `"Appsica Food" <${user}>`,
+      from: `"Huma Kingdom" <${user}>`,
       to: options.email,
       subject: options.subject,
       text: options.text || '',
