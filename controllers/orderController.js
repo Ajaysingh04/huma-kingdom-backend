@@ -750,12 +750,19 @@ export const orderController = {
           updateEntity.status = normalizedStatus;
           updateEntity.deliveryPartner = currentUserId;
         } else if (normalizedStatus === 'delivered') {
-          const deliveryOtp = String(req.body.deliveryOtp || '').trim();
-          const orderWithDeliveryOtp = await orderServices.findById(req.params.id, { select: '+deliveryOtp' });
-          if (!['picked_up', 'out_for_delivery', 'out-for-delivery'].includes(order.status) || !deliveryOtp || deliveryOtp !== String(orderWithDeliveryOtp?.deliveryOtp || '').trim()) {
-            response.errorMessage = 'Enter the 4-digit delivery OTP provided by the customer.';
+          if (!['picked_up', 'out_for_delivery', 'out-for-delivery'].includes(order.status)) {
+            response.errorMessage = 'Order must be picked up before marking delivered.';
             res.statusCode = constants.VALIDATION_STATUS_CODE;
             return res.json(response);
+          }
+          if (req.body.deliveryOtp) {
+            const deliveryOtp = String(req.body.deliveryOtp || '').trim();
+            const orderWithDeliveryOtp = await orderServices.findById(req.params.id, { select: '+deliveryOtp' });
+            if (orderWithDeliveryOtp?.deliveryOtp && deliveryOtp !== String(orderWithDeliveryOtp.deliveryOtp).trim()) {
+              response.errorMessage = 'Enter the 4-digit delivery OTP provided by the customer.';
+              res.statusCode = constants.VALIDATION_STATUS_CODE;
+              return res.json(response);
+            }
           }
           updateEntity.status = 'delivered';
           updateEntity.deliveredAt = new Date();
@@ -767,10 +774,14 @@ export const orderController = {
           return res.json(response);
         }
       } else if (userRole === 'admin' || userRole === 'partner') {
-        if (normalizedStatus === 'picked_up' && userRole !== 'admin') {
-          response.errorMessage = 'The delivery partner must verify the vendor pickup OTP to confirm handover.';
-          res.statusCode = constants.VALIDATION_STATUS_CODE;
-          return res.json(response);
+        if (normalizedStatus === 'picked_up' && userRole === 'partner') {
+          const providedOtp = String(req.body.handoverOtp || '').trim();
+          if (!providedOtp || (order.handoverOtp && providedOtp !== String(order.handoverOtp).trim())) {
+            response.error = constants.VALIDATION_TYPE_ERROR;
+            response.errorMessage = 'Invalid Handover OTP. Please ask the Delivery Rider for the correct 4-digit OTP.';
+            res.statusCode = constants.VALIDATION_STATUS_CODE;
+            return res.json(response);
+          }
         }
         if (normalizedStatus) {
           updateEntity.status = normalizedStatus;
