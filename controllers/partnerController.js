@@ -18,11 +18,11 @@ export const partnerController = {
 
     try {
       const userId = req.user._id || res.locals.userData?._id;
-      let restaurant = await restaurantServices.find({ where: { owner: userId } });
-
-      if (!restaurant) {
-        restaurant = await restaurantServices.find({ where: { 'staff.user': userId } });
-      }
+      const restaurants = await restaurantServices.findAll({
+        where: { $or: [{ owner: userId }, { 'staff.user': userId }] }
+      });
+      const restaurantIds = restaurants.map((r) => r._id);
+      const restaurant = restaurants.find((r) => /Huma Kingdom Store/i.test(r.name || '')) || restaurants[0];
 
       if (!restaurant) {
         // Return default empty dynamic state if no restaurant registered yet
@@ -48,7 +48,7 @@ export const partnerController = {
       }
 
       const orders = await orderServices.findAll({ 
-        where: { restaurant: restaurant._id },
+        where: { restaurant: { $in: restaurantIds } },
         populate: 'items.food'
       });
 
@@ -178,20 +178,22 @@ export const partnerController = {
 
     try {
       const userId = req.user._id || res.locals.userData?._id;
-      let restaurant = await restaurantServices.find({ where: { owner: userId } });
-      if (!restaurant) {
-        restaurant = await restaurantServices.find({ where: { 'staff.user': userId } });
-      }
+      const restaurants = await restaurantServices.findAll({
+        where: { $or: [{ owner: userId }, { 'staff.user': userId }] }
+      });
+      const restaurantIds = restaurants.map((r) => r._id);
 
-      if (!restaurant) {
+      if (restaurantIds.length === 0) {
         res.statusCode = constants.SUCCESS_STATUS_CODE;
         return res.json([]);
       }
 
       const orders = await orderServices.findAll({
-        where: { restaurant: restaurant._id },
+        where: { restaurant: { $in: restaurantIds } },
         populate: [
           { path: 'user', select: 'name email phone' },
+          { path: 'restaurant', select: 'name address phone' },
+          { path: 'deliveryPartner', select: 'name phone' },
           { path: 'items.food', select: 'name image isVeg price' }
         ],
         sort: { createdAt: -1 }
