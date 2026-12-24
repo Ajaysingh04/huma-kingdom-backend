@@ -21,6 +21,8 @@ const userSchema = new mongoose.Schema({
   alternatePhone: { type: String },
   role: { type: String, enum: ['user', 'admin', 'delivery', 'partner'], default: 'user' },
   isVerified: { type: Boolean, default: false },
+  isActive: { type: Boolean, default: true },
+  isOnline: { type: Boolean, default: false },
   otp: {
     code: { type: String },
     expiresAt: { type: Date }

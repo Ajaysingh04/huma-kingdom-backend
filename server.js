@@ -136,7 +136,7 @@ app.use('/api/notifications', notificationRoutes);
 app.get('/', (req, res) => {
   res.json({
     status: 'online',
-    platform: 'Appsica Food Delivery Platform Backend API',
+    platform: 'Huma Kingdom Multi-Vendor Platform Backend API',
     version: '2.0.0',
     timestamp: new Date().toISOString()
   });
@@ -150,7 +150,7 @@ const PORT = process.env.PORT || 5000;
 
 if (process.env.NODE_ENV !== 'test' && !process.env.VERCEL) {
   server.listen(PORT, () => {
-    console.log(`🚀 Appsica Backend Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
+    console.log(`🚀 Huma Kingdom Backend Server running in ${process.env.NODE_ENV || 'development'} mode on port ${PORT}`);
   });
 }
 

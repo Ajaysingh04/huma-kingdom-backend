@@ -335,19 +335,55 @@ export const userController = {
   toggleUserStatus: async (req, res) => {
     const myLang = res.locals.language;
     const constants = await languageUtility(myLang);
-    const { isActive } = req.body;
+    const { isActive } = req.body || {};
     let response = {};
 
     try {
+      const targetId = req.params.id || req.params.userId;
+      let nextActive = isActive;
+      if (nextActive === undefined) {
+        const existing = await userServices.findById(targetId);
+        nextActive = existing ? existing.isActive === false : true;
+      }
       const updatedUser = await userServices.update({
-        where: { _id: req.params.id || req.params.userId },
-        updateEntity: { isActive: isActive !== undefined ? isActive : true }
+        where: { _id: targetId },
+        updateEntity: { isActive: Boolean(nextActive), ...(nextActive ? {} : { isOnline: false }) }
       });
 
       res.statusCode = constants.SUCCESS_STATUS_CODE;
       return res.json(updatedUser);
     } catch (error) {
       console.error('error on userController.toggleUserStatus:', error);
+      response.error = constants.SOMETHING_WENT_WRONG_TYPE;
+      response.errorMessage = constants.SOMETHING_WENT_WRONG;
+      res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
+      return res.json(response);
+    }
+  },
+
+  // Toggle delivery rider online/offline status (Admin only)
+  toggleUserOnline: async (req, res) => {
+    const myLang = res.locals.language;
+    const constants = await languageUtility(myLang);
+    const { isOnline } = req.body || {};
+    let response = {};
+
+    try {
+      const targetId = req.params.id || req.params.userId;
+      let nextOnline = isOnline;
+      if (nextOnline === undefined) {
+        const existing = await userServices.findById(targetId);
+        nextOnline = existing ? !existing.isOnline : true;
+      }
+      const updatedUser = await userServices.update({
+        where: { _id: targetId },
+        updateEntity: { isOnline: Boolean(nextOnline) }
+      });
+
+      res.statusCode = constants.SUCCESS_STATUS_CODE;
+      return res.json(updatedUser);
+    } catch (error) {
+      console.error('error on userController.toggleUserOnline:', error);
       response.error = constants.SOMETHING_WENT_WRONG_TYPE;
       response.errorMessage = constants.SOMETHING_WENT_WRONG;
       res.statusCode = constants.SOMETHING_WENT_WRONG_STATUS_CODE;
@@ -460,6 +496,7 @@ export const {
   updateKycStatus,
   updateUserRole,
   toggleUserStatus,
+  toggleUserOnline,
   updatePassword,
   deleteProfile
 } = userController;
