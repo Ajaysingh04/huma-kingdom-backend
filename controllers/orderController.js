@@ -14,19 +14,25 @@ import { sendExpoPushNotification } from '../utilities/pushNotificationUtility.j
 import { SINGLE_VENDOR_RESTAURANT_ID } from '../config/singleVendor.js';
 
 const resolveRestaurantId = async (restaurantId) => {
-  restaurantId = SINGLE_VENDOR_RESTAURANT_ID;
-  if (!restaurantId || !mongoose.Types.ObjectId.isValid(restaurantId)) return null;
-  const restaurant = await Restaurant.findById(restaurantId).select('_id');
-  return restaurant?._id || null;
+  if (restaurantId && mongoose.Types.ObjectId.isValid(restaurantId)) {
+    const existing = await Restaurant.findById(restaurantId).select('_id');
+    if (existing) return existing._id;
+  }
+  if (SINGLE_VENDOR_RESTAURANT_ID && mongoose.Types.ObjectId.isValid(SINGLE_VENDOR_RESTAURANT_ID)) {
+    const fallback = await Restaurant.findById(SINGLE_VENDOR_RESTAURANT_ID).select('_id');
+    if (fallback) return fallback._id;
+  }
+  const anyRest = await Restaurant.findOne({}).select('_id');
+  return anyRest?._id || null;
 };
 
 const resolveFoodForCartItem = async (item, fallbackRestaurantId) => {
-  if (!fallbackRestaurantId) return null;
   const rawFoodId = item.foodId || item.food || item._id || item.id;
   if (rawFoodId && mongoose.Types.ObjectId.isValid(rawFoodId)) {
     const found = await foodServices.findById(rawFoodId);
-    if (found && String(found.restaurant) === String(fallbackRestaurantId) && found.inStock !== false) return found;
+    if (found && found.inStock !== false) return found;
   }
+  if (!fallbackRestaurantId) return null;
   if (item.name) {
     const cleanName = String(item.name).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const byName = await Food.findOne({

@@ -30,7 +30,6 @@ export const restaurantController = {
 
     try {
       let queryObject = { isActive: { $ne: false } };
-      queryObject._id = SINGLE_VENDOR_RESTAURANT_ID;
 
       if (isDining !== undefined) {
         queryObject.isDining = isDining === 'true';
@@ -83,7 +82,7 @@ export const restaurantController = {
     let response = {};
 
     try {
-      const restaurantId = SINGLE_VENDOR_RESTAURANT_ID;
+      const restaurantId = req.params.id;
       const restaurant = await restaurantServices.findById(restaurantId);
       if (!restaurant) {
         response.error = constants.NOT_FOUND_TYPE_ERROR;

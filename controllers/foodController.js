@@ -119,7 +119,7 @@ export const foodController = {
   getRestaurantMenu: async (req, res) => {
     const myLang = res.locals.language;
     const constants = await languageUtility(myLang);
-    const restaurantId = SINGLE_VENDOR_RESTAURANT_ID;
+    const restaurantId = req.params.restaurantId || req.params.id;
     let response = {};
 
     try {
@@ -174,7 +174,9 @@ export const foodController = {
       if (req.query.all !== 'true') {
         filter.inStock = true;
       }
-      filter.restaurant = SINGLE_VENDOR_RESTAURANT_ID;
+      if (req.query.restaurant) {
+        filter.restaurant = req.query.restaurant;
+      }
       const foods = await foodServices.findAll({
         where: filter,
         populate: 'restaurant'
@@ -207,7 +209,7 @@ export const foodController = {
         return res.json(response);
       }
 
-      restaurant = SINGLE_VENDOR_RESTAURANT_ID;
+      restaurant = restaurant || req.body.restaurantId || SINGLE_VENDOR_RESTAURANT_ID;
       if (!restaurant) {
         response.error = constants.VALIDATION_TYPE_ERROR;
         response.errorMessage = 'Restaurant is required to create a menu item.';
@@ -245,7 +247,7 @@ export const foodController = {
 
     try {
       const updates = { ...req.body };
-      updates.restaurant = SINGLE_VENDOR_RESTAURANT_ID;
+      if (req.body.restaurant) updates.restaurant = req.body.restaurant;
       if (req.fileUrl) updates.image = req.fileUrl;
       if (updates.price !== undefined) updates.price = parseFloat(updates.price);
       if (updates.isVeg !== undefined) updates.isVeg = updates.isVeg === 'true' || updates.isVeg === true;
