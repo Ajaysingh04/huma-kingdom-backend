@@ -623,7 +623,7 @@ export const orderController = {
         const canSeeCustomer = isAssignedRider && ['picked_up', 'out_for_delivery', 'out-for-delivery'].includes(order.status);
         if (!canSeeCustomer) delete order.deliveryAddress;
         if (!canSeeCustomer) delete order.user;
-        delete order.handoverOtp;
+        if (!isAssignedRider) delete order.handoverOtp;
         delete order.deliveryOtp;
         return order;
       });
@@ -680,12 +680,12 @@ export const orderController = {
         const allowedVendorTransitions = {
           placed: ['accepted', 'cancelled'],
           pending: ['accepted', 'cancelled'],
-          confirmed: ['accepted', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'cancelled'],
-          accepted: ['preparing', 'packed', 'ready', 'ready_for_pickup', 'cancelled'],
-          preparing: ['packed', 'ready', 'ready_for_pickup', 'cancelled'],
-          packed: ['ready', 'ready_for_pickup', 'cancelled'],
-          ready: [],
-          ready_for_pickup: []
+          confirmed: ['accepted', 'preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up', 'cancelled'],
+          accepted: ['preparing', 'packed', 'ready', 'ready_for_pickup', 'picked_up', 'cancelled'],
+          preparing: ['packed', 'ready', 'ready_for_pickup', 'picked_up', 'cancelled'],
+          packed: ['ready', 'ready_for_pickup', 'picked_up', 'cancelled'],
+          ready: ['picked_up'],
+          ready_for_pickup: ['picked_up']
         };
         if (normalizedStatus && !(allowedVendorTransitions[order.status] || []).includes(normalizedStatus)) {
           response.error = constants.VALIDATION_TYPE_ERROR;
