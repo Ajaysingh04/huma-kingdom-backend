@@ -30,7 +30,7 @@ const orderSchema = new mongoose.Schema({
   },
   couponApplied: { type: mongoose.Schema.Types.ObjectId, ref: 'Coupon' },
   paymentDetails: {
-    method: { type: String, enum: ['cod', 'card', 'upi'], required: true },
+    method: { type: String, enum: ['cod', 'card', 'upi', 'online', 'razorpay'], required: true },
     gateway: { type: String, enum: ['stripe', 'razorpay', 'none'], default: 'none' },
     paymentId: { type: String },
     status: { type: String, enum: ['pending', 'paid', 'completed', 'failed', 'refund_requested', 'refunded'], default: 'pending' }
