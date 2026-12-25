@@ -77,12 +77,14 @@ export const verifyRazorpayPayment = async (details, expectedAmountInRupees, exp
   const rzp = getRazorpayInstance();
   if (!rzp) return false;
   const [payment, order] = await Promise.all([rzp.payments.fetch(paymentId), rzp.orders.fetch(orderId)]);
+  const paymentOk = ['captured', 'authorized'].includes(payment?.status);
+  const orderOk = ['paid', 'attempted'].includes(order?.status);
   return payment?.order_id === orderId &&
-    payment?.status === 'captured' &&
+    paymentOk &&
     String(payment?.currency || '').toUpperCase() === 'INR' &&
     Number(payment?.amount) === Math.round(Number(expectedAmountInRupees) * 100) &&
     Number(order?.amount) === Math.round(Number(expectedAmountInRupees) * 100) &&
-    order?.status === 'paid' &&
+    orderOk &&
     order?.notes?.userId === String(expectedOrderData.userId) &&
     order?.notes?.restaurantId === String(expectedOrderData.restaurantId) &&
     order?.notes?.cartFingerprint === expectedOrderData.cartFingerprint;
