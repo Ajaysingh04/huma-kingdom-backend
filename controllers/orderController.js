@@ -112,11 +112,21 @@ export const orderController = {
       const grandTotal = subtotal + deliveryFee + tax + codCharge - discount;
 
       const userId = req.user._id || res.locals.userData?._id;
-      const rzpData = await paymentUtility.createRazorpayOrder(grandTotal, `intent_${Date.now()}`, {
-        userId: String(userId),
-        restaurantId: String(restaurantId),
-        cartFingerprint: paymentUtility.createCartFingerprint(fingerprintItems)
-      });
+      let rzpData;
+      try {
+        rzpData = await paymentUtility.createRazorpayOrder(grandTotal, `intent_${Date.now()}`, {
+          userId: String(userId),
+          restaurantId: String(restaurantId),
+          cartFingerprint: paymentUtility.createCartFingerprint(fingerprintItems)
+        });
+      } catch (rzpError) {
+        const rzpDesc = rzpError?.error?.description || rzpError?.message || 'Razorpay authentication failed';
+        console.error('Razorpay intent error:', rzpDesc);
+        response.error = constants.VALIDATION_TYPE_ERROR;
+        response.errorMessage = `Online payment is unavailable (${rzpDesc}). Please use Cash on Delivery.`;
+        res.statusCode = constants.VALIDATION_STATUS_CODE;
+        return res.json(response);
+      }
 
       res.statusCode = constants.SUCCESS_STATUS_CODE;
       return res.json({

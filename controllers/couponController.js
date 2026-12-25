@@ -19,9 +19,31 @@ export const couponController = {
         return res.json(response);
       }
 
-      const coupon = await couponServices.find({
+      let coupon = await couponServices.find({
         where: { code: code.toUpperCase(), isActive: true }
       });
+
+      if (!coupon && code.toUpperCase() === 'CASHBACK50') {
+        try {
+          const CouponModel = (await import('../models/Coupon.js')).default;
+          coupon = await CouponModel.findOneAndUpdate(
+            { code: 'CASHBACK50' },
+            {
+              $setOnInsert: {
+                code: 'CASHBACK50',
+                discountPercent: 20,
+                maxDiscount: 50,
+                minOrderValue: 199,
+                validFrom: new Date('2026-01-01'),
+                validTo: new Date('2028-12-31'),
+                isActive: true,
+                description: 'Flat ₹50 Cashback on orders above ₹199.'
+              }
+            },
+            { new: true, upsert: true }
+          );
+        } catch (seedErr) {}
+      }
 
       if (!coupon) {
         response.error = constants.NOT_FOUND_TYPE_ERROR;
